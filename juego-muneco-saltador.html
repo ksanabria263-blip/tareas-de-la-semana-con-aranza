@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Juego del Muñeco Saltador</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            text-align: center;
+            max-width: 600px;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 2.5em;
+        }
+
+        #gameCanvas {
+            border: 3px solid #667eea;
+            background: linear-gradient(180deg, #87CEEB 0%, #E0F6FF 100%);
+            display: block;
+            margin: 20px auto;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+
+        .controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 12px 25px;
+            font-size: 16px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+
+        .start-btn {
+            background: #667eea;
+            color: white;
+        }
+
+        .start-btn:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+        }
+
+        .reset-btn {
+            background: #f093fb;
+            color: white;
+        }
+
+        .reset-btn:hover {
+            background: #e082ea;
+            transform: translateY(-2px);
+        }
+
+        .info {
+            margin-top: 20px;
+            font-size: 18px;
+            color: #555;
+        }
+
+        .score {
+            font-size: 24px;
+            font-weight: bold;
+            color: #667eea;
+            margin: 10px 0;
+        }
+
+        .instructions {
+            background: #f0f0f0;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+            font-size: 14px;
+            color: #666;
+            text-align: left;
+        }
+
+        .instructions h3 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .instructions p {
+            margin: 8px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🦘 Juego del Muñeco Saltador</h1>
+        <canvas id="gameCanvas" width="600" height="400"></canvas>
+        
+        <div class="score">Puntuación: <span id="score">0</span></div>
+        
+        <div class="controls">
+            <button class="start-btn" onclick="startGame()">Iniciar Juego</button>
+            <button class="reset-btn" onclick="resetGame()">Reiniciar</button>
+        </div>
+
+        <div class="info">
+            <p id="gameStatus">Presiona "Iniciar Juego" para comenzar</p>
+        </div>
+
+        <div class="instructions">
+            <h3>📋 Instrucciones:</h3>
+            <p>🖱️ <strong>Haz clic en el canvas</strong> o presiona <strong>ESPACIO</strong> para hacer saltar al muñeco</p>
+            <p>⚠️ <strong>Evita los obstáculos</strong> (rectángulos rojos)</p>
+            <p>⭐ <strong>Recolecta estrellas</strong> para aumentar tu puntuación</p>
+            <p>🎮 Cada obstáculo evitado = +10 puntos, cada estrella = +50 puntos</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Variables del juego
+        let gameRunning = false;
+        let score = 0;
+        let gameOver = false;
+
+        // Objeto del muñeco
+        const player = {
+            x: 50,
+            y: 0,
+            width: 30,
+            height: 40,
+            velocityY: 0,
+            jumpPower: 15,
+            gravity: 0.6,
+            color: '#FF6B6B'
+        };
+
+        // Gravedad
+        const gravity = 0.5;
+        const ground = canvas.height - 80;
+
+        // Array de obstáculos
+        let obstacles = [];
+        let stars = [];
+
+        // Clase para obstáculos
+        class Obstacle {
+            constructor() {
+                this.width = 40;
+                this.height = 40;
+                this.x = canvas.width;
+                this.y = ground;
+                this.speedX = -8;
+                this.color = '#E74C3C';
+            }
+
+            update() {
+                this.x += this.speedX;
+            }
+
+            draw() {
+                ctx.fillStyle = this.color;
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+                ctx.strokeStyle = '#C0392B';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(this.x, this.y, this.width, this.height);
+            }
+
+            isOffScreen() {
+                return this.x + this.width < 0;
+            }
+        }
+
+        // Clase para estrellas
+        class Star {
+            constructor() {
+                this.x = canvas.width;
+                this.y = Math.random() * (ground - 100) + 50;
+                this.size = 15;
+                this.speedX = -6;
+                this.collected = false;
+            }
+
+            update() {
+                this.x += this.speedX;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                
+                // Dibujar estrella
+                ctx.fillStyle = '#FFD700';
+                const spikes = 5;
+                const outerRadius = this.size;
+                const innerRadius = this.size / 2;
+
+                ctx.beginPath();
+                for (let i = 0; i < spikes * 2; i++) {
+                    const radius = i % 2 === 0 ? outerRadius : innerRadius;
+                    const angle = (i * Math.PI) / spikes - Math.PI / 2;
+                    const x = Math.cos(angle) * radius;
+                    const y = Math.sin(angle) * radius;
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.closePath();
+                ctx.fill();
+                
+                ctx.restore();
+            }
+
+            isOffScreen() {
+                return this.x + this.size < 0;
+            }
+        }
+
+        // Función para hacer saltar al muñeco
+        function jump() {
+            if (player.y >= ground - 5 && gameRunning && !gameOver) {
+                player.velocityY = -player.jumpPower;
+            }
+        }
+
+        // Eventos de teclado
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' && gameRunning && !gameOver) {
+                jump();
+            }
+        });
+
+        // Click en el canvas
+        canvas.addEventListener('click', () => {
+            if (gameRunning && !gameOver) {
+                jump();
+            }
+        });
+
+        // Función para iniciar el juego
+        function startGame() {
+            if (!gameRunning) {
+                gameRunning = true;
+                gameOver = false;
+                score = 0;
+                obstacles = [];
+                stars = [];
+                player.y = ground;
+                player.velocityY = 0;
+                document.getElementById('gameStatus').textContent = '¡Juego en progreso! ¡Salta!';
+                gameLoop();
+            }
+        }
+
+        // Función para reiniciar
+        function resetGame() {
+            gameRunning = false;
+            gameOver = false;
+            score = 0;
+            obstacles = [];
+            stars = [];
+            player.y = ground;
+            player.velocityY = 0;
+            document.getElementById('gameStatus').textContent = 'Presiona "Iniciar Juego" para comenzar';
+            document.getElementById('score').textContent = '0';
+            draw();
+        }
+
+        // Función para detectar colisiones
+        function checkCollisions() {
+            // Colisiones con obstáculos
+            for (let obstacle of obstacles) {
+                if (
+                    player.x < obstacle.x + obstacle.width &&
+                    player.x + player.width > obstacle.x &&
+                    player.y < obstacle.y + obstacle.height &&
+                    player.y + player.height > obstacle.y
+                ) {
+                    gameOver = true;
+                    gameRunning = false;
+                    document.getElementById('gameStatus').textContent = `¡GAME OVER! Puntuación final: ${score}`;
+                }
+            }
+
+            // Colisiones con estrellas
+            for (let i = 0; i < stars.length; i++) {
+                let star = stars[i];
+                if (
+                    player.x < star.x + star.size &&
+                    player.x + player.width > star.x - star.size &&
+                    player.y < star.y + star.size &&
+                    player.y + player.height > star.y - star.size
+                ) {
+                    score += 50;
+                    stars.splice(i, 1);
+                }
+            }
+        }
+
+        // Loop principal del juego
+        let frameCount = 0;
+        function gameLoop() {
+            frameCount++;
+
+            // Crear nuevos obstáculos
+            if (frameCount % 120 === 0) {
+                obstacles.push(new Obstacle());
+            }
+
+            // Crear nuevas estrellas
+            if (frameCount % 180 === 0 && Math.random() > 0.3) {
+                stars.push(new Star());
+            }
+
+            // Actualizar jugador
+            player.velocityY += gravity;
+            player.y += player.velocityY;
+
+            // Evitar que el jugador caiga del suelo
+            if (player.y >= ground) {
+                player.y = ground;
+                player.velocityY = 0;
+            }
+
+            // Actualizar obstáculos
+            for (let obstacle of obstacles) {
+                obstacle.update();
+                // Contar obstáculos evitados
+                if (obstacle.isOffScreen() && !obstacle.counted) {
+                    obstacle.counted = true;
+                    score += 10;
+                }
+            }
+
+            // Limpiar obstáculos fuera de pantalla
+            obstacles = obstacles.filter(obs => !obs.isOffScreen() || !obs.counted);
+
+            // Actualizar estrellas
+            for (let star of stars) {
+                star.update();
+            }
+
+            // Limpiar estrellas fuera de pantalla
+            stars = stars.filter(star => !star.isOffScreen());
+
+            // Verificar colisiones
+            checkCollisions();
+
+            // Actualizar puntuación
+            document.getElementById('score').textContent = score;
+
+            // Dibujar
+            draw();
+
+            // Continuar el loop
+            if (gameRunning && !gameOver) {
+                requestAnimationFrame(gameLoop);
+            } else if (gameOver) {
+                draw();
+            }
+        }
+
+        // Función para dibujar
+        function draw() {
+            // Limpiar canvas
+            ctx.fillStyle = 'rgba(135, 206, 235, 0.1)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Dibujar suelo
+            ctx.fillStyle = '#90EE90';
+            ctx.fillRect(0, ground, canvas.width, canvas.height - ground);
+            ctx.strokeStyle = '#228B22';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(0, ground, canvas.width, canvas.height - ground);
+
+            // Dibujar muñeco (cara feliz)
+            ctx.fillStyle = player.color;
+            ctx.beginPath();
+            ctx.arc(player.x + player.width / 2, player.y + 15, 15, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#C0392B';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Ojos
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(player.x + 8, player.y + 8, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(player.x + 22, player.y + 8, 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Pupilas
+            ctx.fillStyle = 'black';
+            ctx.beginPath();
+            ctx.arc(player.x + 8, player.y + 8, 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(player.x + 22, player.y + 8, 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Sonrisa
+            ctx.strokeStyle = 'black';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(player.x + 15, player.y + 15, 5, 0, Math.PI);
+            ctx.stroke();
+
+            // Cuerpo
+            ctx.fillStyle = player.color;
+            ctx.fillRect(player.x + 5, player.y + 25, 20, 15);
+
+            // Dibujar obstáculos
+            for (let obstacle of obstacles) {
+                obstacle.draw();
+            }
+
+            // Dibujar estrellas
+            for (let star of stars) {
+                star.draw();
+            }
+        }
+
+        // Dibujo inicial
+        draw();
+    </script>
+</body>
+</html>
