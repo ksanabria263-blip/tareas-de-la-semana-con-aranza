@@ -2,3 +2,5 @@
 lengua 
 sociales filosofia 
 informatica
+catedra de la paz
+artistica
